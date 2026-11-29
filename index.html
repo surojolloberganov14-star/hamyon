@@ -38,6 +38,9 @@ html{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:10
 .onb-c h1{font:700 22px/1.2 var(--display);margin:6px 0 0;color:var(--ink)}
 .onb-c p{margin:0;color:var(--muted);font-size:14.5px;line-height:1.45}
 .onb-c button{width:100%;padding:14px;font-size:15px}
+.onb{overflow-y:auto}
+.onb-form .f{width:100%;text-align:left}
+.onb-form h1{margin-bottom:4px}
 .onb-c .pri{margin-top:8px}
 .onb-err{color:var(--danger)!important;font-weight:600}
 </style>
@@ -76,20 +79,37 @@ const readJSONFile=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()
 const pickFile=()=>new Promise(ok=>{const i=document.createElement('input');i.type='file';i.accept='.json,application/json,text/plain';
   i.style.display='none';i.onchange=()=>{ok(i.files&&i.files[0]);i.remove();};document.body.appendChild(i);i.click();});
 
-/* birinchi ochilishda: ma'lumotlarni fayldan yuklash yoki bo'sh boshlash */
+/* birinchi ochilishda: yangi foydalanuvchi uchun qisqa sozlash yoki zaxira faylidan tiklash */
 function onboarding(){
   return new Promise(resolve=>{
     const o=document.createElement('div');o.className='onb';
-    o.innerHTML=`<div class="onb-c"><img src="icon-192.png" alt="" width="72" height="72"><h1>Surojbek hamyoni</h1>
-      <p>Ma'lumotlar faqat shu telefonda saqlanadi. Boshlash uchun Claude yuborgan <b>.json</b> faylni tanlang.</p>
-      <button class="pri" id="onbFile">Faylni tanlash</button><button class="ghost" id="onbEmpty">Bo'sh boshlash</button>
+    const fmtN=v=>{const n=parseInt(String(v).replace(/\D/g,''),10);return n?n.toLocaleString('ru-RU').replace(/,/g,' '):'';};
+    const num=v=>parseInt(String(v||'').replace(/\D/g,''),10)||0;
+    const start=()=>{o.innerHTML=`<div class="onb-c"><img src="icon-192.png" alt="" width="72" height="72"><h1>Hamyon</h1>
+      <p>Naqd va karta pullaringiz, xarajatlar, qarz va kreditlar hisobi. Ma'lumotlar faqat shu telefonda saqlanadi, ularni hech kim ko'ra olmaydi.</p>
+      <button class="pri" id="onbNew">Yangi boshlash</button><button class="ghost" id="onbFile">Zaxira faylidan tiklash</button>
       <p class="onb-err" id="onbErr" hidden></p></div>`;
-    document.body.appendChild(o);
-    const err=m=>{const e=o.querySelector('#onbErr');e.textContent=m;e.hidden=false;};
-    o.querySelector('#onbFile').onclick=async()=>{const f=await pickFile();if(!f)return;
-      try{LocalDB.importObj(await readJSONFile(f));o.remove();resolve();}
-      catch(e){err("Bu fayl Surojbek hamyonining fayli emas. Claude yuborgan .json faylni tanlang.");}};
-    o.querySelector('#onbEmpty').onclick=()=>{o.remove();resolve();};
+      o.querySelector('#onbNew').onclick=setup;
+      o.querySelector('#onbFile').onclick=async()=>{const f=await pickFile();if(!f)return;
+        try{LocalDB.importObj(await readJSONFile(f));o.remove();resolve();}
+        catch(e){const er=o.querySelector('#onbErr');er.textContent="Bu fayl hamyon zaxirasi emas. «Zaxira olish» orqali saqlangan .json faylni tanlang.";er.hidden=false;}};};
+    const setup=()=>{o.innerHTML=`<div class="onb-c onb-form"><h1>Tanishib olaylik</h1>
+      <label class="f">Ismingiz<input id="oN" placeholder="masalan: Akmal" autocomplete="given-name"></label>
+      <label class="f">Oylik daromadingiz (taxminan)<input id="oI" inputmode="numeric" placeholder="0"></label>
+      <p style="text-align:left;margin-top:6px">Hozir qo'lingizda qancha pul bor?</p>
+      <div class="row" style="gap:10px;width:100%"><label class="f" style="flex:1">Naqd<input id="oC" inputmode="numeric" placeholder="0"></label><label class="f" style="flex:1">Kartada<input id="oK" inputmode="numeric" placeholder="0"></label></div>
+      <button class="pri" id="onbGo">Boshlash</button><button class="ghost" id="onbBack">Ortga</button>
+      <p class="onb-err" id="onbErr" hidden></p></div>`;
+      ['oI','oC','oK'].forEach(id=>{const i=o.querySelector('#'+id);i.addEventListener('input',()=>{i.value=fmtN(i.value);});});
+      o.querySelector('#onbBack').onclick=start;
+      o.querySelector('#onbGo').onclick=async()=>{
+        const name=o.querySelector('#oN').value.trim();
+        if(!name){const er=o.querySelector('#onbErr');er.textContent='Ismingizni yozing';er.hidden=false;return;}
+        const now=new Date(),d=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');
+        await LocalDB.api.doc('fin/cfg').set({owner:name,income:num(o.querySelector('#oI').value),goals:[],
+          cats:DEF_CATS.map(c=>({...c,limit:0})),bal:{cash:num(o.querySelector('#oC').value),card:num(o.querySelector('#oK').value),d,at:now.toISOString()}});
+        o.remove();resolve();};};
+    document.body.appendChild(o);start();
   });
 }
 window.claude={use:async n=>{if(n!=='db')return null;if(LocalDB.empty())await onboarding();return LocalDB.api;}};
@@ -436,7 +456,9 @@ const S={db:null,cfg:null,loans:[],tx:[],recv:[],tab:'home',month:curMonth(),ope
 const cats=()=>(S.cfg&&S.cfg.cats)||DEF_CATS;
 const catOf=id=>id==='kredit'?{id:'kredit',name:"Kredit va qarz to'lovi",c:'var(--loan)'}:id==='salary'?{id:'salary',name:'Maosh',c:'var(--ok)'}:id==='extra'?{id:'extra',name:"Qo'shimcha daromad",c:'var(--ok)'}:(cats().find(c=>c.id===id)||{id,name:'Boshqa',c:'#7d8a83'});
 const goals=()=>(S.cfg&&S.cfg.goals)||[{id:'summer',name:'Yozga zaxira',target:5000000,by:'2027-06-30'}];
-const income=()=>(S.cfg&&+S.cfg.income)||7000000;
+const income=()=>S.cfg&&S.cfg.income!=null?+S.cfg.income:7000000;
+/* ilova nomi: egasining ismi bilan (Surojbekning ma'lumotlarida ism yozilmagan) */
+const appName=()=>S.cfg&&S.cfg.owner?S.cfg.owner+' hamyoni':'Surojbek hamyoni';
 
 /* ---------- hisob-kitob ---------- */
 const inMonth=(t,m)=>t.d&&t.d.slice(0,7)===m;
@@ -552,6 +574,7 @@ function loadByMonth(from,n){
 
 /* ---------- chizish ---------- */
 function render(){
+  try{document.title=appName();}catch(e){}
   $$('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===S.tab));
   const app=$('#app');
   const wait=!(S.ready.cfg&&S.ready.loans&&S.ready.tx&&S.ready.recv);
@@ -563,7 +586,7 @@ function render(){
   app.innerHTML=h;bind(app);
 }
 function headHTML(sub,withMonth){
-  return `<div class="top"><div><h1>${S.tab==='home'?'Surojbek hamyoni':{loans:'Kredit va qarzlar',budget:'Byudjet',hist:'Tarix',recv:'Olinadigan pullar'}[S.tab]}</h1><small>${esc(sub)}</small></div>
+  return `<div class="top"><div><h1>${S.tab==='home'?esc(appName()):{loans:'Kredit va qarzlar',budget:'Byudjet',hist:'Tarix',recv:'Olinadigan pullar'}[S.tab]}</h1><small>${esc(sub)}</small></div>
    ${withMonth?`<div class="mp"><button data-mp="-1" aria-label="Oldingi oy">‹</button><span>${monthName(S.month)}</span><button data-mp="1" aria-label="Keyingi oy">›</button></div>`:''}</div>`;
 }
 
@@ -864,14 +887,14 @@ async function write(fn,okMsg){
 
 function addSheet(type,goalId,ed){
   // ed: tahrirlanayotgan yozuv (bo'lmasa yangi yozuv)
-  let t=ed?ed.t:type,cat=(ed&&ed.cat)||(t==='in'?'salary':'food'),goal=(ed&&ed.goal)||goalId||goals()[0].id,w=ed?wOf(ed):lastW;
+  let t=ed?ed.t:type,cat=(ed&&ed.cat)||(t==='in'?'salary':'food'),goal=(ed&&ed.goal)||goalId||(goals()[0]||{}).id,w=ed?wOf(ed):lastW;
   let dv=ed?ed.d:today(),nv=ed?(ed.note||''):'',av=ed?fmt(ed.a):'';
   const draw=()=>{
     const chips=t==='out'?cats().map(c=>`<button class="chip ${cat===c.id?'on':''}" data-cat="${c.id}"><span class="dot" style="--c:${c.c}"></span>${esc(c.name)}</button>`).join('')
       :t==='in'?[['salary','Maosh'],['extra',"Qo'shimcha daromad"]].map(([id,n])=>`<button class="chip ${cat===id?'on':''}" data-cat="${id}">${n}</button>`).join('')
       :goals().map(g=>`<button class="chip ${goal===g.id?'on':''}" data-goal="${g.id}">${esc(g.name)} · ${short(goalBal(g.id))}</button>`).join('')+`<button class="chip ${t==='unsave'?'on':''}" data-unsave>Jamg'armadan olish</button>`;
     sheet(`<h2>${ed?'Yozuvni tahrirlash':'Yangi yozuv'}</h2>
-      <div class="seg"><button data-t="out" class="${t==='out'?'on':''}">Xarajat</button><button data-t="in" class="${t==='in'?'on':''}">Daromad</button><button data-t="save" class="${t==='save'||t==='unsave'?'on':''}">Jamg'arma</button></div>
+      <div class="seg" style="${goals().length||t==='save'||t==='unsave'?'':'grid-template-columns:1fr 1fr'}"><button data-t="out" class="${t==='out'?'on':''}">Xarajat</button><button data-t="in" class="${t==='in'?'on':''}">Daromad</button>${goals().length||t==='save'||t==='unsave'?`<button data-t="save" class="${t==='save'||t==='unsave'?'on':''}">Jamg'arma</button>`:''}</div>
       <input class="amt num" id="amt" inputmode="numeric" placeholder="0" autocomplete="off" aria-label="Summa" value="${av}">
       <div class="mut" style="text-align:center;font-size:13px;margin:-2px 0 14px">so'm</div>
       <div class="chips" style="margin-bottom:14px">${chips}</div>

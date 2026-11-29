@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>Surojbek hamyoni</title>
+<title>Hamyon</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Hamyon">
@@ -458,7 +458,7 @@ const catOf=id=>id==='kredit'?{id:'kredit',name:"Kredit va qarz to'lovi",c:'var(
 const goals=()=>(S.cfg&&S.cfg.goals)||[{id:'summer',name:'Yozga zaxira',target:5000000,by:'2027-06-30'}];
 const income=()=>S.cfg&&S.cfg.income!=null?+S.cfg.income:7000000;
 /* ilova nomi: egasining ismi bilan (Surojbekning ma'lumotlarida ism yozilmagan) */
-const appName=()=>S.cfg&&S.cfg.owner?S.cfg.owner+' hamyoni':'Surojbek hamyoni';
+const appName=()=>!S.cfg?'Hamyon':S.cfg.owner?S.cfg.owner+' hamyoni':'Surojbek hamyoni';
 
 /* ---------- hisob-kitob ---------- */
 const inMonth=(t,m)=>t.d&&t.d.slice(0,7)===m;
